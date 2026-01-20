@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>COSA | Caution Order Speed Analysis - BSL Division</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <style>
+        :root {
+            --primary: #00274d; --secondary: #004080; --accent: #ffcc00;
+            --bg: #f8f9fa; --text: #333; --danger: #cc0000; --success: #28a745;
+        }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; margin: 0; background: var(--bg); color: var(--text); overflow: hidden; }
+        .wrapper { display: grid; grid-template-columns: 340px 1fr; height: 100vh; }
+        aside { background: #ffffff; border-right: 1px solid #d1d9e0; padding: 25px; overflow-y: auto; box-shadow: 2px 0 10px rgba(0,0,0,0.05); z-index: 10; display: flex; flex-direction: column; }
+        .logo-area { margin-bottom: 25px; border-bottom: 4px solid var(--accent); padding-bottom: 10px; }
+        .logo-main { font-size: 22px; font-weight: 800; color: var(--primary); text-transform: uppercase; letter-spacing: 1px; }
+        .input-group { margin-bottom: 12px; }
+        label { display: block; font-size: 11px; font-weight: 700; margin-bottom: 4px; color: #555; text-transform: uppercase; }
+        input { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; font-size: 13px; box-sizing: border-box; }
+        .btn { width: 100%; padding: 14px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; transition: 0.3s; margin-top: 10px; font-size: 13px; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--secondary); box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+        .btn-pdf { background: #455a64; color: white; margin-top: 15px; }
+        .sidebar-creds { margin-top: auto; padding-top: 20px; border-top: 1px solid #eee; font-size: 12px; line-height: 1.5; }
+        .cred-val { color: var(--secondary); font-weight: bold; }
+        main { padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; height: 100vh; box-sizing: border-box; }
+        .card { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        #captureArea { display: flex; flex-direction: column; gap: 15px; padding: 10px; }
+        .canvas-container { flex: 1; min-height: 580px; position: relative; } 
+        table { width: 100%; border-collapse: collapse; font-size: 14px; } 
+        th { background: #f1f3f5; padding: 12px; border: 1px solid #dee2e6; color: var(--primary); }
+        td { padding: 10px; border: 1px solid #dee2e6; text-align: center; }
+        .violation { color: var(--danger); font-weight: bold; background: #fff5f5; }
+        .compliance { color: var(--success); font-weight: bold; background: #f8fff9; }
+        #reportHeader { display: none; text-align: center; margin-bottom: 25px; border-bottom: 4px solid var(--primary); padding-bottom: 15px; }
+    </style>
+</head>
+<body>
+
+    <div class="wrapper">
+        <aside>
+            <div class="logo-area">
+                <div class="logo-main">COSA<br><span style="font-size:12px; font-weight:600;">Caution Order Speed Analysis</span></div>
+            </div>
+            <div class="input-group"><label>KM Master (CSV)</label><input type="file" id="masterFile" accept=".csv"></div>
+            <div class="input-group"><label>Train Logs (Multiple CSVs)</label><input type="file" id="trainFiles" multiple accept=".csv"></div>
+            <div class="input-group"><label>Caution Orders (Excel/CSV)</label><input type="file" id="cautionFile" accept=".csv, .xlsx, .xls"></div>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                <div class="input-group"><label>Start KM</label><input type="number" id="startKm" value="390"></div>
+                <div class="input-group"><label>End KM</label><input type="number" id="endKm" value="384"></div>
+            </div>
+            <button class="btn btn-primary" onclick="analyzeData()">RUN COSA ANALYSIS</button>
+            <button class="btn btn-pdf" onclick="exportPDF()">EXPORT COSA REPORT</button>
+            <div class="sidebar-creds">
+                <div><strong>System Developed by:</strong></div><div class="cred-val">T M Kulkarni, CLI/BSL</div>
+                <div style="margin-top:10px;"><strong>Under kind guidance of :</strong></div>
+                <div class="cred-val">Shri Himanshu Ramdeo, Sr.DEE (TRO) BSL</div>
+                <div class="cred-val">Shri Shubham Radke, DEE (TRO) BSL</div>
+            </div>
+        </aside>
+        <main>
+            <div id="captureArea">
+                <div id="reportHeader">
+                    <h1 style="margin:0; color: #00274d;">CENTRAL RAILWAY - BHUSAWAL DIVISION</h1>
+                    <h2 style="margin:5px 0; color: #d32f2f;">COSA: Caution Order Speed Analysis Report</h2>
+                    <p style="font-weight:bold;">Report Generated: <span id="reportDate"></span></p>
+                </div>
+                <div class="card canvas-container"><canvas id="speedChart"></canvas></div>
+                <div class="card">
+                    <table id="reportTable">
+                        <thead><tr><th>TRAIN NO.</th><th>LOCO NO.</th><th>LOCATION (KM)</th><th>SPEED (KMPH)</th><th>LIMIT</th><th>REMARK</th></tr></thead>
+                        <tbody id="reportId"></tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+<script>
+   let speedChart = null;
+    let cautionData = [];
+    let stationMarkers = new Map();
+
+    const clean = (v) => {
+        if (v === undefined || v === null || v === "") return NaN;
+        return parseFloat(String(v).replace(/[^0-9.\-]/g, ''));
+    };
+
+    const findCol = (h, keys) => h.findIndex(col => {
+        let headerText = col.toLowerCase().trim();
+        return keys.some(k => headerText.includes(k.toLowerCase()));
+    });
+
+    async function analyzeData() {
+        const mFile = document.getElementById('masterFile').files[0];
+        const tFiles = document.getElementById('trainFiles').files;
+        const cFile = document.getElementById('cautionFile').files[0];
+        const pStart = clean(document.getElementById('startKm').value);
+        const pEnd = clean(document.getElementById('endKm').value);
+
+        if (!mFile || tFiles.length === 0) { alert("Data inputs missing."); return; }
+        stationMarkers.clear();
+        cautionData = [];
+
+        // 1. Process Master KM File
+        const mRaw = await new Promise(r => Papa.parse(mFile, { skipEmptyLines: true, complete: d => r(d.data) }));
+        let sIdx = 0, eIdx = 0, sD = Infinity, eD = Infinity;
+        const refRaw = mRaw.slice(1).map((row, i) => {
+            let km = clean(row[2]), lat = clean(row[0]), lon = clean(row[1]);
+            if(!isNaN(km)){
+                if(Math.abs(km-pStart) < sD){ sD = Math.abs(km-pStart); sIdx = i; }
+                if(Math.abs(km-pEnd) < eD){ eD = Math.abs(km-pEnd); eIdx = i; }
+            }
+            return {lat, lon, km};
+        });
+        const refPath = refRaw.slice(Math.min(sIdx, eIdx), Math.max(sIdx, eIdx) + 1).filter(p => !isNaN(p.lat));
+
+        // 2. Process Caution Orders
+        if (cFile) {
+            let rawCautionRows = [];
+            if (cFile.name.endsWith('.csv')) {
+                const cRaw = await new Promise(r => Papa.parse(cFile, { skipEmptyLines: true, complete: d => r(d.data) }));
+                rawCautionRows = cRaw.slice(1);
+            } else {
+                const buffer = await cFile.arrayBuffer();
+                const wb = XLSX.read(buffer);
+                rawCautionRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 }).slice(1);
+            }
+            rawCautionRows.forEach(r => {
+                let s = clean(r[0]), e = clean(r[1]), lim = clean(r[2]);
+                if (!isNaN(s) && !isNaN(e) && !isNaN(lim)) {
+                    cautionData.push({ s, e, limit: lim });
+                }
+            });
+        }
+
+        const datasets = [];
+
+        // 3. ADD CAUTION DATA (Bold Black Lines + Red Shading ABOVE)
+        cautionData.forEach((c, i) => {
+            datasets.push({
+                label: `Limit ${c.limit}`, 
+                data: [{x: c.s, y: c.limit}, {x: c.e, y: c.limit}],
+                borderColor: '#000000', 
+                borderWidth: 4, 
+                backgroundColor: 'rgba(255, 0, 0, 0.2)', 
+                fill: 'end', // Shading goes UP from the line
+                pointRadius: 0,
+                order: 1 // Keep cautions on top
+            });
+        });
+
+        const rBody = document.getElementById('reportId');
+        rBody.innerHTML = "";
+        
+        // Faint Train Colors (Low Opacity)
+        const trainColors = ['rgba(0,39,77,0.3)', 'rgba(194,24,91,0.3)', 'rgba(0,121,107,0.3)', 'rgba(230,81,0,0.3)'];
+
+        // 4. Process Train Log Files
+        for (let i = 0; i < tFiles.length; i++) {
+            const parts = tFiles[i].name.split('_');
+            const tNo = parts[0] || "NA", lNo = parts[1] || "NA";
+            const tRaw = await new Promise(r => Papa.parse(tFiles[i], { skipEmptyLines: true, complete: d => r(d.data) }));
+            const h = tRaw[0];
+            const latI = findCol(h, ['lat']), lonI = findCol(h, ['lon']), spdI = findCol(h, ['spd', 'speed']), stnI = findCol(h, ['last/cur stationCode', 'stationCode', 'stn']);
+
+            let tPlot = [];
+            let violated = false;
+
+            tRaw.slice(1).forEach(row => {
+                let tLat = clean(row[latI]), tLon = clean(row[lonI]), tSpd = clean(row[spdI]);
+                let stnCode = stnI !== -1 ? String(row[stnI]).trim() : "";
+                if(!isNaN(tLat)){
+                    let minD = Infinity, matchKm = null;
+                    for (let j=0; j<refPath.length; j+=4){
+                        let d = Math.sqrt(Math.pow(tLat-refPath[j].lat,2)+Math.pow(tLon-refPath[j].lon,2));
+                        if(d < minD){ minD = d; matchKm = refPath[j].km; }
+                    }
+                    if(minD < 0.035){
+                        tPlot.push({x: matchKm, y: tSpd});
+                        if(stnCode && stnCode !== "" && stnCode !== "null" && !stationMarkers.has(stnCode)) {
+                            stationMarkers.set(stnCode, matchKm);
+                        }
+                        cautionData.forEach(c => {
+                            if(matchKm >= Math.min(c.s,c.e) && matchKm <= Math.max(c.s,c.e) && tSpd > (c.limit + 3)){
+                                rBody.innerHTML += `<tr class="violation"><td>${tNo}</td><td>${lNo}</td><td>${matchKm.toFixed(2)}</td><td>${Math.round(tSpd)}</td><td>${c.limit}</td><td>OVERSPEED</td></tr>`;
+                                violated = true;
+                            }
+                        });
+                    }
+                }
+            });
+
+            if(!violated) rBody.innerHTML += `<tr class="compliance"><td>${tNo}</td><td>${lNo}</td><td>-</td><td>-</td><td>-</td><td>COMPLIANT</td></tr>`;
+            tPlot.sort((a,b)=>a.x - b.x);
+            datasets.push({ label: `Train ${tNo}`, data: tPlot, borderColor: trainColors[i%4], borderWidth: 2, pointRadius: 0, tension: 0.3, order: 2 });
+        }
+        renderChart(datasets, pStart, pEnd);
+    }
+
+    function renderChart(ds, minKm, maxKm) {
+        const ctx = document.getElementById('speedChart').getContext('2d');
+        if(speedChart) speedChart.destroy();
+        const annotations = {};
+        let count = 0;
+
+        stationMarkers.forEach((km, code) => {
+            annotations['stn' + count] = {
+                type: 'line', xMin: km, xMax: km,
+                borderColor: 'rgba(0, 0, 0, 0.7)', borderWidth: 1.5,
+                label: {
+                    display: true, content: code, rotation: 90,
+                    position: 'end', yAdjust: 15, backgroundColor: 'white',
+                    font: { size: 10, weight: 'bold' }, color: '#00274d', padding: 3
+                }
+            };
+            count++;
+        });
+
+        speedChart = new Chart(ctx, {
+            type: 'line',
+            data: { datasets: ds },
+            options: { 
+                responsive: true, maintainAspectRatio: false,
+                scales: { 
+                    x: { type: 'linear', min: Math.min(minKm, maxKm), max: Math.max(minKm, maxKm) },
+                    y: { beginAtZero: true, max: 140 }
+                },
+                plugins: {
+                    annotation: { annotations: annotations }
+                }
+            }
+        });
+    }
+
+    async function exportPDF() {
+        if(!speedChart) return;
+        document.getElementById('reportDate').innerText = new Date().toLocaleString();
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF('p', 'mm', 'a4');
+        const header = document.getElementById('reportHeader');
+        const capture = document.getElementById('captureArea');
+        header.style.display = 'block';
+        const canvas = await html2canvas(capture, { scale: 3, useCORS: true });
+        header.style.display = 'none';
+        const imgData = canvas.toDataURL('image/png');
+        const pdfWidth = doc.internal.pageSize.getWidth();
+        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+        doc.addImage(imgData, 'PNG', 0, 10, pdfWidth, pdfHeight);
+        doc.save(`COSA_Report_${new Date().getTime()}.pdf`);
+    }
+</script>
+</body>
+</html>
